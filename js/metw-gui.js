@@ -1,20 +1,43 @@
 ﻿metw.gui = {
     richText(raw, user) {
-        return raw ? raw.replace(/\</g, '&lt;')
-            .replace(/\>/g, '&gt;')
-            .replace(/ /g, '&nbsp;<wbr>')
-            .replace(/\n/g, '<br>') : ''
-        // var _ = /(([^<>]+)(?:((?=<[^>]*>[^\<]*<\/[^>]*>))|(<[^\/]*\/>))+|[^>]*$)/g;
-        // return raw ? raw.replace(/\</g, '&lt;').replace(/\>/g, '&gt;')
-        //     .replace(/(https?)\:\/\/([\w\d\.\-ğüışöç]+)(?:\/([\w\d\.\-ğüşıöç\;\,\?\:\@\&\=\+\$\!\(\)\#\/\%]*))?/g, (raw, protocol, origin, pathname) => `<a class="href" href="${raw.replace(/\&lt;/g, '<')}" target="blank">${(origin + (pathname?.length ? '/' : '') + ((pathname?.length > 16 ? pathname.substring(0, 16) + '...' : pathname) || ''))}</a>`)
-        //     .replace(/(video)\:\/\/([\w\d\.\-ğüışöç]+)(?:\/([\w\d\.\-ğüşıöç\;\,\?\:\@\&\=\+\$\!\(\)\#\/\%]*))?/g, (raw, protocol, origin, pathname) => user && user.hasPermissions('$ & "admin" | $ & "attachments.level_2"') ? `<video controls> <source src="${raw.replace(/\&lt;/g, '<').replace(/^video/, 'https')}"/></video>` : 'video gösterilemedi')
-        //     .replace(_, text => text.replace(/([^\w\d]?)\@([\w\d-\.\/]+)/g, (_, text, name) => `${text}<a class="href" href="javascript:app.redirect('/@${name}')">@${name.replace(/\_/, '&#95')}</a><wbr/>`))
-        //     .replace(_, text => text.replace(/ /g, '&nbsp;<wbr>').replace(/\_((?:(?!\_)[\s\S])+)\_/g, (raw, text) => `<u>${text}</u>`))
-        //     .replace(/\*\*((?:(?!\*\*)[\s\S])+)\*\*/g, (raw, text) => `<b>${text}</b>`)
-        //     .replace(/\*((?:(?!\*)[\s\S])+)\*/g, (raw, text) => `<i>${text}</i>`)
-        //     .replace(/\~\~((?:(?!\~\~)[\s\S])+)\~\~/g, (raw, text) => `<del>${text}</del>`)
-        //     .replace(/##((?:(?!##)[\s\S])+)##/g, (raw, text) => `<span class="rainbow">${text}</span>`)
-        //     .replace(/\n/g, '<br>') : ''
+        if (!raw) return ''
+
+        var value = String(raw), marker = '\uE000', nodes = []
+        while (value.includes(marker)) marker += '\uE000'
+
+        var escapeText = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+            escapeAttribute = text => escapeText(text).replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
+            save = node => marker + (nodes.push(node) - 1) + marker,
+            renderText = text => escapeText(text).replace(/ /g, '&nbsp;<wbr>').replace(/\n/g, '<br>'),
+            render = text => {
+                var token = new RegExp(marker + '(\\d+)' + marker, 'g'), html = '', lastIndex = 0, match
+                while ((match = token.exec(text))) {
+                    html += renderText(text.substring(lastIndex, match.index))
+                    var node = nodes[Number(match[1])]
+                    html += node.html === undefined ? `<${node.tag}${node.attributes || ''}>${render(node.content)}</${node.tag}>` : node.html
+                    lastIndex = match.index + match[0].length
+                }
+                return html + renderText(text.substring(lastIndex))
+            }
+
+        value = value
+            .replace(/(https?):\/\/([\w\d.\-ğüışöç]+)(?:\/([\w\d.\-ğüşıöç;,?:@&=+$!()#/%]*))?/g, (url, protocol, origin, pathname) => {
+                var label = origin + (pathname?.length ? '/' : '') + (pathname?.length > 16 ? pathname.substring(0, 16) + '...' : pathname || '')
+                return save({ html: `<a class="href" href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">${escapeText(label)}</a>` })
+            })
+            .replace(/(video):\/\/([\w\d.\-ğüışöç]+)(?:\/([\w\d.\-ğüşıöç;,?:@&=+$!()#/%]*))?/g, url =>
+                user && user.hasPermissions('$ & "admin" | $ & "attachments.level_2"')
+                    ? save({ html: `<video controls><source src="${escapeAttribute(url.replace(/^video/, 'https'))}"></video>` })
+                    : 'video gösterilemedi')
+            .replace(/([^\w\d]?)@([\w\d-./]+)/g, (raw, prefix, name) =>
+                prefix + save({ html: `<a class="href a" href="/@${escapeAttribute(name)}">@${escapeText(name)}</a><wbr>` }))
+            .replace(/_((?:(?!_)[\s\S])+)_/g, (raw, text) => save({ tag: 'u', content: text }))
+            .replace(/\*\*((?:(?!\*\*)[\s\S])+)\*\*/g, (raw, text) => save({ tag: 'b', content: text }))
+            .replace(/\*((?:(?!\*)[\s\S])+)\*/g, (raw, text) => save({ tag: 'i', content: text }))
+            .replace(/~~((?:(?!~~)[\s\S])+)~~/g, (raw, text) => save({ tag: 'del', content: text }))
+            .replace(/##((?:(?!##)[\s\S])+)##/g, (raw, text) => save({ tag: 'span', attributes: ' class="rainbow"', content: text }))
+
+        return render(value)
     },
     post(post) {
         var _post = d.createElement('li')
